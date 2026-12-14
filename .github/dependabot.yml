@@ -1,0 +1,10 @@
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    # 公開直後のリリースが乗っ取り・改ざんされていた場合に備え、
+    # リリースから 7 日経過するまでは更新 PR を作成しない
+    cooldown:
+      default-days: 7
