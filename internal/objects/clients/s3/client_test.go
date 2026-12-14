@@ -11,7 +11,7 @@ import (
 
 func TestNewClient(t *testing.T) {
 	conf := config.Configuration{
-		S3BaseUrl: "http://localhost:9000",
+		S3BaseUrl: "http://localhost:8333",
 	}
 
 	ctx := context.Background()
@@ -23,7 +23,7 @@ func TestNewClient(t *testing.T) {
 // TestClient_ManipulateObject PutObject関数にてS3オブジェクトをアップロード、削除するテスト
 func TestClient_ManipulateObject(t *testing.T) {
 	conf := config.Configuration{
-		S3BaseUrl: "http://127.0.0.1:9000",
+		S3BaseUrl: "http://127.0.0.1:8333",
 		Region:    "ap-northeast-1",
 	}
 
