@@ -59,3 +59,4 @@ go test ./config -run TestGetConfig
 ### CI ワークフロー（`.github/workflows/`）
 - `build_and_push.yml` — リポジトリ直下の `Dockerfile`（go-clamav 本体）をビルドし、`fufuhu/go-clamav:<ref>-<short-sha>` として Docker Hub に push する。`workflow_dispatch` 起動で、`build_target` 入力でブランチ / タグを指定できる。
 - `build_and_push_signiture_downloader.yml` — `signature_downloader/` のイメージをビルドし、`fufuhu/go-clamav-signiture-downloader:<ref>-<short-sha>` として push する（`context: signature_downloader` を指定。タグ名は履歴上の表記揺れにより `signiture` のまま）。
+- サードパーティのアクションはサプライチェーン対策のため、タグではなく **コミット SHA で固定** し、行末に `# vX.Y.Z` コメントでバージョンを併記する。更新は `.github/dependabot.yml`（`github-actions` エコシステム、週次）に任せる。手動で更新する場合も SHA とコメントの両方を揃えること。
