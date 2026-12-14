@@ -14,7 +14,7 @@ Go のバージョンは `.go-version`（現在 1.22.3）に固定されてい�
 # バイナリをビルド（出力: ./go-clamav）
 go build
 
-# ローカルインフラを起動: clamd + freshclam + minio + elasticmq + dynamodb (+ 各管理 UI)
+# ローカルインフラを起動: clamd + freshclam + seaweedfs + elasticmq + dynamodb (+ 各管理 UI)
 # 初回起動時に DynamoDB のテーブル作成が間に合わないことがある
 # （aws-cli サイドカーが dynamodb コンテナとレースする）。その場合は再実行する。
 docker compose up -d
@@ -32,9 +32,9 @@ go test ./internal/virus_scan/scanner/...
 go test ./config -run TestGetConfig
 ```
 
-各種ローカル UI: minio `http://localhost:9001`、ElasticMQ `http://localhost:9325`、DynamoDB Admin `http://localhost:8001`。
+各種ローカル UI: SeaweedFS Filer `http://localhost:8888`（S3 API は `http://localhost:8333`、認証情報は `seaweedfs/s3.json`）、ElasticMQ `http://localhost:9325`、DynamoDB Admin `http://localhost:8001`。
 
-スキャンパイプラインの動作確認は、MinIO の `test` バケットに `eicar.txt` と `test.txt` をアップロードし、ElasticMQ に S3 イベント形式の SQS メッセージを送り込むことで行います。具体的な `aws sqs send-message` のペイロードは README.md を参照してください（MinIO → ElasticMQ のイベント連携は構成されていないため、SQS は手動で叩く必要があります）。
+スキャンパイプラインの動作確認は、SeaweedFS の `test` バケット（`seaweedfs-init` サイドカーが作成）に `eicar.txt` と `test.txt` をアップロードし、ElasticMQ に S3 イベント形式の SQS メッセージを送り込むことで行います。具体的な `aws sqs send-message` のペイロードは README.md を参照してください（SeaweedFS → ElasticMQ のイベント連携は構成されていないため、SQS は手動で叩く必要があります）。
 
 ## アーキテクチャ
 
@@ -49,7 +49,7 @@ go test ./config -run TestGetConfig
 - `config/` — `kelseyhightower/envconfig` で環境変数から生成される単一の `Configuration` 構造体。`GetConfig()` はメモ化される。テストで使う `Initialize()` でキャッシュをクリアできる。
 - `internal/queue/clients/` — スキャナが依存する抽象は `QueueMessageInterface`。具象構造体 `QueueMessage` は複数パッケージで共有されており、`model.ScanResult` にも埋め込まれている。SQS の `Client.Poll` 内で S3 イベント JSON をパースし、`Records[]` 1 件ごとに `QueueMessage` を 1 つ生成する。
 - `internal/virus_scan/clients/clamav/` — TCP `INSTREAM` プロトコルを直接実装している（サードパーティの clamav ライブラリは使用していない）。チャンクサイズは 1024 バイト。結果は clamd の生レスポンス文字列で、`ResultOK`（`"stream: OK\n"`）と比較して判定する。
-- `internal/objects/clients/s3/`、`internal/db/clients/dynamodb/` — AWS SDK v2 の薄いラッパ。SQS / S3 / DynamoDB の各クライアントはいずれも `*BaseUrl` 設定でローカルエミュレータ（MinIO / ElasticMQ / DynamoDB Local）にエンドポイントを差し替えできる。
+- `internal/objects/clients/s3/`、`internal/db/clients/dynamodb/` — AWS SDK v2 の薄いラッパ。SQS / S3 / DynamoDB の各クライアントはいずれも `*BaseUrl` 設定でローカルエミュレータ（SeaweedFS / ElasticMQ / DynamoDB Local）にエンドポイントを差し替えできる。
 - `internal/model/ScanResult` は `clients.QueueMessage` を埋め込んでおり、DynamoDB への書き込みもキュー処理と同じ Bucket / Key / ObjectPath メソッドを使う。DynamoDB のハッシュキーは `ObjectPath`（`s3://bucket/key`）なので、同一オブジェクトを再スキャンすると **既存行が上書きされる** 点に注意。
 
 ### サイドカー / インフラ要素（Go コード以外）

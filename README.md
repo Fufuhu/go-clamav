@@ -17,9 +17,10 @@ ClamAVが参照するシグネチャデータベースは、サイドカーコ�
 
 compose.yamlにある通り、以下のコンテナ構成で開発ができるようになっています。
 
-1. minio
-    + [MinIO社](https://min.io/)が開発するS3互換のオブジェクトストレージです
-    + [minio/minio](https://github.com/minio/minio)にてコードは公開されています
+1. SeaweedFS
+    + Apache License 2.0で公開されている、S3互換のAPIを持つ分散ストレージです
+    + [seaweedfs/seaweedfs](https://github.com/seaweedfs/seaweedfs)にてコードは公開されています
+    + S3 APIの認証情報は`seaweedfs/s3.json`で設定しています
 2. ElasticMQ
     + [SoftwareMill社](https://softwaremill.com/)が開発するAmazon SQS互換のインタフェースを持つインメモリメッセージキューソフトウェアです
     + [softwaremill/elasticmq](https://github.com/softwaremill/elasticmq)にてコードは公開されています。
@@ -91,16 +92,16 @@ go-clamavを動かすためには、`config/config.go`に記載されている�
 
 + AWS_ACCESS_KEY_ID
   + AWSのアクセスキーを指定します。
-  + compose.yamlを使っている場合は、`minio` を指定します。
+  + compose.yamlを使っている場合は、`localaccesskey` を指定します。
 + AWS_SECRET_ACCESS_KEY
   + AWSのシークレットアクセスキーを指定します。 
-  + compose.yamlを使っている場合は、`miniominio` を指定します。
+  + compose.yamlを使っている場合は、`localsecretkey` を指定します。
 
-なお、`AWS_ACCESS_KEY_ID`および`AWS_SECRET_ACCESS_KEY`は、compose.yaml利用時には、minioのブラウザUI(`http://localhost:9001`)にアクセスする際のID/PASSの情報となります。
+なお、`AWS_ACCESS_KEY_ID`および`AWS_SECRET_ACCESS_KEY`は、compose.yaml利用時には、SeaweedFSのS3 API(`http://localhost:8333`)にアクセスする際の認証情報となります（`seaweedfs/s3.json`で定義）。
 
 ### ローカルでの各種UIへのアクセス
 ブラウザで以下のURLにアクセスすることで、各種UIにアクセスできます。
-- minio: `http://localhost:9000`
+- SeaweedFS Filer: `http://localhost:8888`（`/buckets/test/` 配下でtestバケットの中身を確認できます）
 - ElasticMQ: `http://localhost:9325`
 - DynamoDB Admin: `http://localhost:8001`
 
@@ -119,16 +120,25 @@ $ ./exec_local.sh
 
 ## compose.yaml利用時のキューの操作
 
-あらかじめminioのテストバケットにファイルをアップロードしておくと、go-clamavの動作確認が可能です。
-なお、minioへのファイルアップロードイベントのElasticMQへの通知設定ができていないため、AWS CLIを使ってSQSにメッセージを送信する必要があります。
+あらかじめSeaweedFSのtestバケットにファイルをアップロードしておくと、go-clamavの動作確認が可能です。
+なお、SeaweedFSへのファイルアップロードイベントのElasticMQへの通知設定ができていないため、AWS CLIを使ってSQSにメッセージを送信する必要があります。
 
-以降で上げているコマンドを正しく実行するためにはminioのtestバケットに以下のファイルをアップロードする必要があります。
+以降で上げているコマンドを正しく実行するためにはSeaweedFSのtestバケットに以下のファイルをアップロードする必要があります。
+testバケットは`docker compose up -d`時に`seaweedfs-init`コンテナが作成します。
 
 1. eicar.txt
     + [EICARテストファイル](https://ja.wikipedia.org/wiki/EICAR%E3%83%86%E3%82%B9%E3%83%88%E3%83%95%E3%82%A1%E3%82%A4%E3%83%AB)です。
     + ウイルススキャンの動作確認でウイルス感染時の挙動をエミュレートする際に利用します。
 2. test.txt
     + 正常なテキストファイルです。中身は何でも構いません。
+
+AWS CLIを使う場合は、以下のようにアップロードできます。
+
+```bash
+$ export AWS_ACCESS_KEY_ID=localaccesskey AWS_SECRET_ACCESS_KEY=localsecretkey AWS_DEFAULT_REGION=ap-northeast-1
+$ aws --endpoint-url http://localhost:8333 s3 cp eicar.txt s3://test/eicar.txt
+$ aws --endpoint-url http://localhost:8333 s3 cp test.txt s3://test/test.txt
+```
 
 以降は、ElasticMQを使ってキューを操作するためのコマンドを記載しています。
 
