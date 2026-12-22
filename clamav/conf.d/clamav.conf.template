@@ -78,6 +78,7 @@ DisableCache false
 MaxScanTime 120000
 MaxScanSize 100M
 MaxFileSize 25M
+AlertExceedsMax true
 MaxRecursion 16
 MaxFiles 10000
 MaxPartitions 50

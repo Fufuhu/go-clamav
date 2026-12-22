@@ -61,7 +61,7 @@ func TestClient_ReceiveMessages(t *testing.T) {
           "arn": "arn:aws:s3:::20220807-sqs-test"
         },
         "object": {
-          "key": "hane.jpg",
+          "key": "%E5%A5%91%E7%B4%84+1%2B2-raw.do%2Bc",
           "size": 9846,
           "eTag": "ad1cdeed43375dca5b5e892be0968525",
           "sequencer": "0062EFCD57CFFC5419"
@@ -77,7 +77,7 @@ func TestClient_ReceiveMessages(t *testing.T) {
 	messages, err := client.ReceiveMessages(ctx)
 	assert.Nil(t, err)
 	assert.Equal(t, 1, len(messages))
-	assert.Equal(t, "hane.jpg", messages[0].GetKey())
+	assert.Equal(t, "契約 1+2-raw.do+c", messages[0].GetKey())
 	assert.Equal(t, "20220807-sqs-test", messages[0].GetBucket())
 
 	for _, m := range messages {

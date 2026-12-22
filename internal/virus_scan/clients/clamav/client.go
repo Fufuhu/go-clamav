@@ -15,8 +15,10 @@ type Client struct {
 }
 
 const InstreamCommand = "nINSTREAM\n"
-const ResultOK = "stream: OK\n"
-const ResultEicarInfected = "stream: Win.Test.EICAR_HDB-1 FOUND\n"
+
+// StreamMaxLength clamdがINSTREAMで受け付けるバイト数の上限
+// clamav/conf.d/clamav.conf.template の StreamMaxLength と同じ値にする
+const StreamMaxLength = int64(2048 * 1024 * 1024)
 
 // GetAddress GetAddress関数はClamdのアドレスを取得する
 func (c *Client) GetAddress() string {
@@ -54,10 +56,18 @@ func (c *Client) Scan(reader io.Reader) (Result, error) {
 	buf := make([]byte, 1024)
 	// バイト列を読み込んでclamdに送信する
 	for {
-		n, err := reader.Read(buf)
+		n, readErr := reader.Read(buf)
 		logger.Debug(fmt.Sprintf("Read %d bytes", n))
+		if readErr != nil && readErr != io.EOF {
+			logger.Error("ファイルの読み込みに失敗しました")
+			logger.Error(readErr.Error())
+			return Result{}, readErr
+		}
 		if n <= 0 {
-			break
+			if readErr == io.EOF {
+				break
+			}
+			continue
 		}
 
 		// チャンクサイズの送信

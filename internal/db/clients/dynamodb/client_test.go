@@ -53,6 +53,22 @@ func TestPutScanResult(t *testing.T) {
 		assert.NotNil(t, result)
 	})
 
+	t.Run("unscanned", func(t *testing.T) {
+
+		result := &model.ScanResult{
+			QueueMessage: clients.QueueMessage{
+				Bucket: "test-bucket",
+				Key:    "test-key-unscanned",
+			},
+			ScanResult: model.ScanResultUnscanned,
+			ScannedAt:  "2021-01-01T00:00:00Z",
+		}
+
+		result, err = client.PutScanResult(ctx, result)
+		assert.Nil(t, err)
+		assert.NotNil(t, result)
+	})
+
 }
 
 // TestNewClient NewClient関数にてDynamoDBクライアントを生成するテスト

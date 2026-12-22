@@ -2,6 +2,7 @@ package scanner
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"time"
 
@@ -41,7 +42,7 @@ func (s *Scanner) Process(message clients.QueueMessageInterface, conf config.Con
 		return nil
 	}
 
-	file, err := s.s3Client.GetObject(ctx, message)
+	file, size, err := s.s3Client.GetObject(ctx, message)
 	if err != nil {
 		logger.Warn("S3オブジェクトの取得に失敗しました")
 		logger.Error(err.Error())
@@ -56,35 +57,47 @@ func (s *Scanner) Process(message clients.QueueMessageInterface, conf config.Con
 	}(file)
 
 	logger.Info("ファイルの取得に成功しました")
-	logger.Info("ファイルのスキャンを開始します")
-
-	result, err := s.clamdClient.Scan(file)
-	if err != nil {
-		logger.Warn("ファイルのスキャンに失敗しました")
-		logger.Error(err.Error())
-		return err
-	}
 
 	scanResult := &model.ScanResult{}
 	scanResult.Key = message.GetKey()
 	scanResult.Bucket = message.GetBucket()
 	scanResult.ReceiptHandle = message.GetReceiptHandle()
+
+	if size > clamav.StreamMaxLength {
+		// clamdに送っても途中で切断されるため、送らずに未検査として記録する
+		scanResult.ScanResult = model.ScanResultUnscanned
+		scanResult.Message = fmt.Sprintf("file size (%d bytes) exceeds StreamMaxLength (%d bytes)", size, clamav.StreamMaxLength)
+	} else {
+		logger.Info("ファイルのスキャンを開始します")
+
+		result, err := s.clamdClient.Scan(file)
+		if err == nil {
+			scanResult.ScanResult, scanResult.Message, err = judge(result)
+		}
+		if err != nil {
+			logger.Warn("ファイルのスキャンに失敗しました")
+			logger.Error(err.Error())
+			return err
+		}
+	}
 	scanResult.ScannedAt = time.Now().Format(time.RFC3339)
 
-	if result.Message == clamav.ResultOK {
+	switch scanResult.ScanResult {
+	case model.ScanResultClean:
 		logger.Info("ファイルは感染していません",
 			zap.String("Bucket", message.GetBucket()),
 			zap.String("Key", message.GetKey()))
-		scanResult.ScanResult = model.ScanResultClean
-		scanResult.Message = "-"
-	} else {
+	case model.ScanResultUnscanned:
+		logger.Warn("ファイルを検査しきれませんでした",
+			zap.String("Bucket", message.GetBucket()),
+			zap.String("Key", message.GetKey()),
+			zap.String("Message", scanResult.Message))
+	case model.ScanResultInfected:
 		logger.Info("ファイルは感染しています",
 			zap.String("Bucket", message.GetBucket()),
 			zap.String("Key", message.GetKey()),
-			zap.String("Message", result.Message),
+			zap.String("Message", scanResult.Message),
 		)
-		scanResult.ScanResult = model.ScanResultInfected
-		scanResult.Message = result.Message
 	}
 
 	_, err = s.dynamodbClient.PutScanResult(ctx, scanResult)
@@ -97,6 +110,21 @@ func (s *Scanner) Process(message clients.QueueMessageInterface, conf config.Con
 	}
 
 	return nil
+}
+
+// judge judge関数はclamdの応答を、DynamoDBに記録するスキャン結果とメッセージに変換する
+// 検査の結果と判断できない応答(clamdの停止による空の応答など)はエラーにし、メッセージの再配信に任せる
+func judge(result clamav.Result) (string, string, error) {
+	switch {
+	case result.IsClean():
+		return model.ScanResultClean, "-", nil
+	case result.IsLimitExceeded():
+		return model.ScanResultUnscanned, result.Message, nil
+	case result.IsInfected():
+		return model.ScanResultInfected, result.Message, nil
+	default:
+		return "", "", fmt.Errorf("clamdの応答からスキャン結果を判断できません: %q", result.Message)
+	}
 }
 
 func NewScanner(dynamodbClient *dynamodb.Client, s3Client *s3.Client, clamdClient *clamav.Client) Scanner {

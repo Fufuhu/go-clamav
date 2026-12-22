@@ -42,13 +42,13 @@ go test ./config -run TestGetConfig
 1. `main.go` → `cmd.Execute()`（cobra）→ `pollCmd` → `internal/cmd/poll.CommandPoll.Run`。
 2. `Run` は `config.Configuration` から 4 つのクライアント（SQS / S3 / DynamoDB / clamd）を生成し、`scanner.Scanner` に注入する。
 3. `sqs.Client.Poll` は無限ループで動作し、`ReceiveMessages` → 各メッセージに対して `process(...)`（= `scanner.Process`）→ 成功時に `DeleteMessage` を実行する。エラー時はログのみで、メッセージは再配信に任せる（アプリ側に DLQ の仕掛けはない）。
-4. `scanner.Process` の流れ: `SCANNING_TARGET_FILE_PATTERNS` 正規表現でフィルタ（`message.IsTargetFile`）→ `s3.GetObject` → `clamav.Scan`（チャンク単位で clamd にストリーム）→ `dynamodb.PutScanResult`。感染ファイルの場合は `DYNAMODB_TABLE` と `DYNAMODB_TABLE_INFECTED` の **両方** に書き込まれる。
+4. `scanner.Process` の流れ: `SCANNING_TARGET_FILE_PATTERNS` 正規表現でフィルタ（`message.IsTargetFile`）→ `s3.GetObject` → `clamav.Scan`（チャンク単位で clamd にストリーム）→ `dynamodb.PutScanResult`。感染ファイル（`infected`）と検査しきれなかったファイル（`unscanned`）の場合は `DYNAMODB_TABLE` と `DYNAMODB_TABLE_INFECTED` の **両方** に書き込まれる。
 
 ### レイヤ構成
 - `cmd/` — cobra のエントリポイント。薄く保ち、`internal/cmd/<subcommand>` に処理を委譲する。新しいサブコマンドを足すときは `internal/cmd.CommandInterface` を実装し、`cmd/` で登録する。
 - `config/` — `kelseyhightower/envconfig` で環境変数から生成される単一の `Configuration` 構造体。`GetConfig()` はメモ化される。テストで使う `Initialize()` でキャッシュをクリアできる。
 - `internal/queue/clients/` — スキャナが依存する抽象は `QueueMessageInterface`。具象構造体 `QueueMessage` は複数パッケージで共有されており、`model.ScanResult` にも埋め込まれている。SQS の `Client.Poll` 内で S3 イベント JSON をパースし、`Records[]` 1 件ごとに `QueueMessage` を 1 つ生成する。
-- `internal/virus_scan/clients/clamav/` — TCP `INSTREAM` プロトコルを直接実装している（サードパーティの clamav ライブラリは使用していない）。チャンクサイズは 1024 バイト。結果は clamd の生レスポンス文字列で、`ResultOK`（`"stream: OK\n"`）と比較して判定する。
+- `internal/virus_scan/clients/clamav/` — TCP `INSTREAM` プロトコルを直接実装している（サードパーティの clamav ライブラリは使用していない）。チャンクサイズは 1024 バイト。結果は clamd の生レスポンス文字列で、`Result` の `IsClean` / `IsInfected` / `IsLimitExceeded` で判定する。どれにも当たらない応答（空の応答など）はエラーとして扱い、メッセージの再配信に任せる。`StreamMaxLength` を超えるファイルは clamd に送らずに `unscanned` とする。
 - `internal/objects/clients/s3/`、`internal/db/clients/dynamodb/` — AWS SDK v2 の薄いラッパ。SQS / S3 / DynamoDB の各クライアントはいずれも `*BaseUrl` 設定でローカルエミュレータ（SeaweedFS / ElasticMQ / DynamoDB Local）にエンドポイントを差し替えできる。
 - `internal/model/ScanResult` は `clients.QueueMessage` を埋め込んでおり、DynamoDB への書き込みもキュー処理と同じ Bucket / Key / ObjectPath メソッドを使う。DynamoDB のハッシュキーは `ObjectPath`（`s3://bucket/key`）なので、同一オブジェクトを再スキャンすると **既存行が上書きされる** 点に注意。
 
