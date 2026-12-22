@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/url"
 
 	"github.com/Fufuhu/go-clamav/config"
 	"github.com/Fufuhu/go-clamav/internal/logging"
@@ -111,10 +112,18 @@ func (c *Client) ReceiveMessages(ctx context.Context) ([]clients.QueueMessageInt
 
 		// eventのRecordsからイベント情報を取り出してQueueMessageのフォーマットにして格納する
 		for _, record := range event.Records {
+			// S3イベント通知のキーはURLエンコードされている
+			key, err := url.QueryUnescape(record.S3.Object.Key)
+			if err != nil {
+				logger.Warn("オブジェクトキーのデコードに失敗しました",
+					zap.String("Key", record.S3.Object.Key))
+				logger.Error(err.Error())
+				continue
+			}
 
 			s3Objects = append(s3Objects, &clients.QueueMessage{
 				Bucket:        record.S3.Bucket.Name,
-				Key:           record.S3.Object.Key,
+				Key:           key,
 				ReceiptHandle: *message.ReceiptHandle,
 			})
 		}

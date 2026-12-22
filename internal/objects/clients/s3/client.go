@@ -55,8 +55,8 @@ func (c *Client) DeleteObject(ctx context.Context, s3Object clients.QueueMessage
 	return nil
 }
 
-// GetObject GetObject関数はS3オブジェクトを取得する
-func (c *Client) GetObject(ctx context.Context, s3Object clients.QueueMessageInterface) (io.ReadCloser, error) {
+// GetObject GetObject関数はS3オブジェクトのボディとサイズ(バイト数)を取得する
+func (c *Client) GetObject(ctx context.Context, s3Object clients.QueueMessageInterface) (io.ReadCloser, int64, error) {
 	// 本当なら取得したオブジェクトのボディを[]byteで取りたいが、メモリ上にすべて展開するのは安全ではないので
 	// io.ReadCloserを渡すようにしている
 	logger := logging.GetLogger()
@@ -71,21 +71,21 @@ func (c *Client) GetObject(ctx context.Context, s3Object clients.QueueMessageInt
 		logger.Warn("S3オブジェクトの取得に失敗しました",
 			zap.String("bucket", s3Object.GetBucket()),
 			zap.String("key", s3Object.GetKey()))
-		return nil, err
+		return nil, 0, err
 	}
 
 	if getObjectOutput == nil {
 		logger.Warn("S3オブジェクトが取得できません",
 			zap.String("bucket", s3Object.GetBucket()),
 			zap.String("key", s3Object.GetKey()))
-		return nil, errors.New("s3オブジェクトが取得できず、オブジェクトボディを返せません")
+		return nil, 0, errors.New("s3オブジェクトが取得できず、オブジェクトボディを返せません")
 	}
 
 	logger.Info("S3オブジェクトを取得しました",
 		zap.String("bucket", s3Object.GetBucket()),
 		zap.String("key", s3Object.GetKey()))
 
-	return getObjectOutput.Body, nil
+	return getObjectOutput.Body, aws.ToInt64(getObjectOutput.ContentLength), nil
 }
 
 // NewClient NewClient関数はS3クライアントを生成する

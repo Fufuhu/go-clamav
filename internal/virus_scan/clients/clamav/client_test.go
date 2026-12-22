@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"github.com/Fufuhu/go-clamav/config"
 	"github.com/stretchr/testify/assert"
+	"io"
 	"os"
 	"testing"
 )
@@ -35,7 +36,13 @@ type MockReader struct {
 }
 
 func (m MockReader) Read(buf []byte) (n int, err error) {
-	return 0, nil
+	return 0, io.EOF
+}
+
+type ErrorMockReader struct{}
+
+func (m ErrorMockReader) Read(buf []byte) (n int, err error) {
+	return 0, io.ErrUnexpectedEOF
 }
 
 type InfectedMockReader struct {
@@ -72,6 +79,11 @@ func TestClient_Scan(t *testing.T) {
 		assert.NotNil(t, result)
 		assert.Equal(t, ResultEicarInfected, result.Message)
 		fmt.Println(result)
+	})
+
+	t.Run("読み込みが途中で失敗したファイル", func(t *testing.T) {
+		_, err := client.Scan(ErrorMockReader{})
+		assert.ErrorIs(t, err, io.ErrUnexpectedEOF)
 	})
 
 }

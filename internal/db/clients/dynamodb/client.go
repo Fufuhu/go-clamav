@@ -55,10 +55,11 @@ func (c *Client) PutScanResult(ctx context.Context, result *model.ScanResult) (*
 		return nil, err
 	}
 
-	// 感染していた場合
-	if result.ScanResult == model.ScanResultInfected {
-		logger.Info("感染しているファイルが検出されました",
-			zap.String("ObjectPath", objectPath))
+	// 感染していた場合と、検査しきれなかった場合
+	if result.ScanResult == model.ScanResultInfected || result.ScanResult == model.ScanResultUnscanned {
+		logger.Info("感染しているファイル、または検査しきれなかったファイルを記録します",
+			zap.String("ObjectPath", objectPath),
+			zap.String("Status", result.ScanResult))
 
 		// 情報を追加
 		_, err := c.service.PutItem(ctx, &awsDynamodb.PutItemInput{
@@ -67,7 +68,7 @@ func (c *Client) PutScanResult(ctx context.Context, result *model.ScanResult) (*
 		})
 
 		if err != nil {
-			logger.Warn("DynamoDBへの感染ファイル情報の追加に失敗しました",
+			logger.Warn("DynamoDBへの感染・未検査ファイル情報の追加に失敗しました",
 				zap.String("ObjectPath", objectPath))
 			logger.Error(err.Error())
 			return nil, err

@@ -12,3 +12,6 @@ type ScanResult struct {
 
 const ScanResultInfected = "infected"
 const ScanResultClean = "clean"
+
+// ScanResultUnscanned 上限を超えるなどして、ClamAVで検査しきれなかったファイルのスキャン結果
+const ScanResultUnscanned = "unscanned"

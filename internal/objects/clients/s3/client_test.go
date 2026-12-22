@@ -43,9 +43,10 @@ func TestClient_ManipulateObject(t *testing.T) {
 	})
 
 	t.Run("GetObject", func(t *testing.T) {
-		reader, err := client.GetObject(ctx, &s3Object)
+		reader, size, err := client.GetObject(ctx, &s3Object)
 		assert.Nil(t, err)
 		assert.NotNil(t, reader)
+		assert.Equal(t, int64(len("test")), size)
 		defer func(reader io.ReadCloser) {
 			err := reader.Close()
 			if err != nil {
